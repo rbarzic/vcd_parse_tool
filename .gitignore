@@ -3,3 +3,4 @@
 /examples/printf_test.vcd
 /__pycache__/
 /requirements-dev.txt
+/tests/__pycache__/

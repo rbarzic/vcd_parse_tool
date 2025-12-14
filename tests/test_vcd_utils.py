@@ -83,3 +83,94 @@ def test_find_nth_occurrence_scalar_and_vector() -> None:
     assert event is not None
     assert event.time == 450_000
     assert size == 8
+
+
+def test_list_signals_no_filter_returns_all() -> None:
+    with VCD_PATH.open("rb") as fh:
+        tokens = tokenize(fh)
+        signals, _ = vu.parse_header(tokens)
+    assert len(vu.list_signals(signals)) == 19
+
+
+def test_extract_time_values_window_start_and_end() -> None:
+    window = vu.TimeWindow(start=300_000, end=450_000)
+    events = list(
+        vu.extract_time_values_from_file(
+            VCD_PATH, ["tb.U_CHIP.counter[7:0]"], window
+        )
+    )
+    assert [(e.time, e.value) for e in events] == [
+        (350_000, 2),
+        (450_000, 3),
+    ]
+
+
+def test_extract_time_values_multiple_signals() -> None:
+    window = vu.TimeWindow(end=250_000)
+    events = list(
+        vu.extract_time_values_from_file(
+            VCD_PATH, ["tb.clk", "tb.U_CHIP.counter[7:0]"], window
+        )
+    )
+    as_set = {(e.signal, e.time, e.value) for e in events}
+    assert as_set == {
+        ("tb.clk", 0, "0"),
+        ("tb.clk", 50_000, "1"),
+        ("tb.clk", 100_000, "0"),
+        ("tb.clk", 150_000, "1"),
+        ("tb.clk", 200_000, "0"),
+        ("tb.clk", 250_000, "1"),
+        ("tb.U_CHIP.counter[7:0]", 0, 0),
+        ("tb.U_CHIP.counter[7:0]", 250_000, 1),
+    }
+
+
+def test_extract_time_values_missing_signal_raises() -> None:
+    with pytest.raises(KeyError):
+        list(
+            vu.extract_time_values_from_file(
+                VCD_PATH, ["does_not_exist"], vu.TimeWindow(end=100_000)
+            )
+        )
+
+
+def test_parse_target_value_variants() -> None:
+    assert vu.parse_target_value("0x0f") == 15
+    assert vu.parse_target_value("15") == 15
+    assert vu.parse_target_value("Z") == "z"
+
+
+def test_find_occurrence_not_found_returns_none() -> None:
+    window = vu.TimeWindow(end=100_000)
+    event, size = vu.find_nth_occurrence(
+        VCD_PATH, "tb.U_CHIP.counter[7:0]", "1", window=window
+    )
+    assert event is None
+    assert size == 8
+
+
+def test_find_occurrence_respects_start_offset() -> None:
+    window = vu.TimeWindow(start=300_000, end=500_000)
+    event, _ = vu.find_nth_occurrence(VCD_PATH, "tb.clk", "1", window=window)
+    assert event is not None
+    assert event.time == 350_000
+
+
+def test_compute_time_bounds_matches_metadata() -> None:
+    with VCD_PATH.open("rb") as fh:
+        tokens = tokenize(fh)
+        vu.parse_header(tokens)
+        start, end = vu.compute_time_bounds(tokens)
+    assert (start, end) == (0, 4_450_000)
+
+
+def test_load_signal_list_strips_empty_lines(tmp_path: Path) -> None:
+    path = tmp_path / "signals.txt"
+    path.write_text("\n tb.clk \n\n tb.U_CHIP.counter[7:0]\n")
+    names = vu.load_signal_list(path)
+    assert names == ["tb.clk", "tb.U_CHIP.counter[7:0]"]
+
+
+def test_normalize_change_value_handles_numbers_and_z() -> None:
+    assert vu.normalize_change_value(3) == "3"
+    assert vu.normalize_change_value("Z") == "z"
