@@ -1,0 +1,5 @@
+/examples/gpio_test.vcd
+/examples/verify_ast_timer.vcd
+/examples/printf_test.vcd
+/__pycache__/
+/requirements-dev.txt
